@@ -74,25 +74,26 @@ class ApifyAdapter(BaseSourceAdapter):
                 errors.append(f"{source_name}: actor_id is missing")
                 continue
 
-            robots_urls = actor.get("robots_urls", [])
-            if isinstance(robots_urls, str):
-                robots_urls = [robots_urls]
-            if not robots_urls:
-                errors.append(f"{source_name}: configure robots_urls before enabling this Actor")
-                continue
-            try:
-                blocked_url = next(
-                    (url for url in robots_urls if not self.robots.can_fetch(str(url))),
-                    None,
-                )
-            except Exception as exc:
-                errors.append(f"{source_name}: robots check failed ({type(exc).__name__})")
-                continue
-            if blocked_url:
-                message = f"{source_name}: robots.txt disallows {blocked_url}"
-                errors.append(message)
-                self.logger.warning("[apify] %s", message)
-                continue
+            if actor.get("respect_robots", True):
+                robots_urls = actor.get("robots_urls", [])
+                if isinstance(robots_urls, str):
+                    robots_urls = [robots_urls]
+                if not robots_urls:
+                    errors.append(f"{source_name}: configure robots_urls before enabling this Actor")
+                    continue
+                try:
+                    blocked_url = next(
+                        (url for url in robots_urls if not self.robots.can_fetch(str(url))),
+                        None,
+                    )
+                except Exception as exc:
+                    errors.append(f"{source_name}: robots check failed ({type(exc).__name__})")
+                    continue
+                if blocked_url:
+                    message = f"{source_name}: robots.txt disallows {blocked_url}"
+                    errors.append(message)
+                    self.logger.warning("[apify] %s", message)
+                    continue
 
             actor_input = actor.get("input", {})
             if not isinstance(actor_input, dict):

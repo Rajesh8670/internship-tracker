@@ -184,3 +184,38 @@ def test_apify_adapter_does_not_run_actor_when_robots_disallows(monkeypatch):
     assert result.records == []
     assert result.stats.status == "error"
     assert "robots.txt disallows" in result.stats.error
+
+
+def test_apify_actor_can_skip_local_robots_check_when_configured(monkeypatch):
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+    calls = []
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda url, **kwargs: (
+            calls.append(url)
+            or FakeResponse(
+                [
+                    {
+                        "title": "Product Intern",
+                        "company": "Delta",
+                        "url": "https://jobs.example.com/101",
+                    }
+                ]
+            )
+        ),
+    )
+    actor = _actor("owner/test-actor", "Test Actor")
+    actor["respect_robots"] = False
+    adapter = ApifyAdapter(
+        http=SimpleNamespace(user_agent="InternshipPortalBot/1.0"),
+        robots=DenyRobots(),
+        config={"apify": {"enabled": True, "actors": [actor]}},
+        max_records=25,
+    )
+
+    result = adapter.run()
+
+    assert calls
+    assert len(result.records) == 1
+    assert result.stats.status == "ok"
