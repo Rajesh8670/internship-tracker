@@ -1,8 +1,9 @@
 import express from "express";
 import cors from "cors";
 
-const MODEL_ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+const MODEL_ENDPOINT_PREFIX =
+  "https://generativelanguage.googleapis.com/v1beta/models/";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1000;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -221,7 +222,10 @@ async function verifyWithGemini(request) {
     );
   }
 
-  const endpoint = new URL(MODEL_ENDPOINT);
+  const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const endpoint = new URL(
+    `${MODEL_ENDPOINT_PREFIX}${encodeURIComponent(model)}:generateContent`,
+  );
   endpoint.searchParams.set("key", apiKey);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -237,23 +241,40 @@ async function verifyWithGemini(request) {
         generationConfig: { temperature: 0.2 },
       }),
     });
-  } catch {
+  } catch (error) {
     if (controller.signal.aborted) {
       throw httpError(504, "Gemini verification timed out. Please try again.");
     }
-    throw httpError(502, "Could not reach Gemini for company verification.");
+    const detail = error instanceof Error && error.message ? ` ${error.message}` : "";
+    throw httpError(502, `Could not reach Gemini for company verification.${detail}`);
   } finally {
     clearTimeout(timeoutId);
   }
 
+  let googleErrorMessage = "";
+  if (!response.ok) {
+    try {
+      const errorPayload = await response.json();
+      const message = errorPayload?.error?.message;
+      if (typeof message === "string" && message.trim()) {
+        googleErrorMessage = message.trim().slice(0, 1000);
+      }
+    } catch {
+      // Fall back to the HTTP status when Gemini does not return JSON.
+    }
+  }
+  const failureMessage = googleErrorMessage
+    ? `Gemini returned HTTP ${response.status}: ${googleErrorMessage}`
+    : `Gemini verification failed with HTTP ${response.status}.`;
+
   if (response.status === 429) {
-    throw httpError(429, "Gemini is rate-limiting verification requests. Please try again later.");
+    throw httpError(429, failureMessage);
   }
   if (response.status === 401 || response.status === 403) {
-    throw httpError(503, "Gemini rejected the API key or API access. Check backend configuration.");
+    throw httpError(503, failureMessage);
   }
   if (!response.ok) {
-    throw httpError(502, `Gemini verification failed with HTTP ${response.status}.`);
+    throw httpError(502, failureMessage);
   }
 
   let payload;
@@ -359,6 +380,7 @@ app.use((error, _request, response, next) => {
         : status === 500
           ? "An unexpected server error occurred."
           : error.message;
+  console.error(`[api] ${status}: ${error.message || message}`);
   response.status(status).json({ error: message });
 });
 
