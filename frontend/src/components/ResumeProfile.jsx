@@ -5,7 +5,7 @@ import {
   detectResumeSkills,
   extractResumeText,
   getSkillCategory,
-} from "./resumeUtils.js";
+} from "../resumeUtils.js";
 
 function formatTimestamp(value) {
   if (!value) return "Saved locally";
