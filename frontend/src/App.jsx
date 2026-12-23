@@ -14,12 +14,14 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   X,
 } from "lucide-react";
 import ResumeProfile from "./ResumeProfile.jsx";
 import { scoreListingMatch } from "./resumeUtils.js";
+import { scoreTrust } from "./utils/trustUtils.js";
 
 const DATA_URL =
   "https://raw.githubusercontent.com/Rajesh8670/internship-tracker/main/internships.json";
@@ -191,7 +193,20 @@ function MatchBadge({ score }) {
   );
 }
 
-function ListingCard({ listing, status, matchDetails, onOpen, onStatusChange }) {
+function TrustBadge({ trustResult }) {
+  const label = trustResult.tier === "High" ? "High Trust" : `${trustResult.tier} Trust`;
+  return (
+    <span
+      className={`trust-badge trust-${trustResult.tier.toLowerCase()}`}
+      title={`Trust score: ${trustResult.score}/100`}
+      aria-label={`${label}, ${trustResult.score} out of 100`}
+    >
+      {trustResult.tier === "Caution" ? "Caution" : label}
+    </span>
+  );
+}
+
+function ListingCard({ listing, status, matchDetails, trustResult, onOpen, onStatusChange }) {
   const remote =
     /remote/i.test(listing.work_mode || "") || /remote/i.test(listing.location || "");
 
@@ -206,6 +221,7 @@ function ListingCard({ listing, status, matchDetails, onOpen, onStatusChange }) 
           <SourceBadge source={listing.source_platform} />
           <div className="listing-card-badges">
             {matchDetails && <MatchBadge score={matchDetails.score} />}
+            <TrustBadge trustResult={trustResult} />
             <span
               className={`quality-badge ${
                 listing.quality_status === "Review" ? "quality-review" : "quality-verified"
@@ -316,6 +332,7 @@ function DetailDrawer({
   status,
   savedState,
   matchDetails,
+  trustResult,
   onClose,
   onStatusChange,
   onNotesChange,
@@ -412,6 +429,54 @@ function DetailDrawer({
               </div>
             </section>
           )}
+
+          <section className="drawer-section trust-breakdown" aria-labelledby="trust-breakdown-title">
+            <div className="trust-breakdown-heading">
+              <div>
+                <h3 id="trust-breakdown-title">Trust &amp; Genuineness Breakdown</h3>
+                <p>{trustResult.score}/100 based on listing signals</p>
+              </div>
+              <TrustBadge trustResult={trustResult} />
+            </div>
+            <div className="trust-signals">
+              {trustResult.signals.length ? (
+                trustResult.signals.map((signal, index) => (
+                  <div className={`trust-signal trust-signal-${signal.type}`} key={`${signal.label}-${index}`}>
+                    <CircleCheck size={15} />
+                    <span>{signal.label}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="trust-no-signals">No additional trust signals were detected.</p>
+              )}
+            </div>
+            <div className="company-verification">
+              <span>Verify this company</span>
+              <div>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`${listing.company || ""} glassdoor reviews`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Glassdoor Reviews <ExternalLink size={13} />
+                </a>
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent(`${listing.company || ""} ambitionbox reviews`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  AmbitionBox <ExternalLink size={13} />
+                </a>
+                <a
+                  href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(listing.company || "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  LinkedIn Company <ExternalLink size={13} />
+                </a>
+              </div>
+            </div>
+          </section>
 
           <div className="drawer-section">
             <div className="section-heading">
@@ -514,6 +579,8 @@ function App() {
   const [sourceFilter, setSourceFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [qualityFilter, setQualityFilter] = useState("");
+  const [trustFilter, setTrustFilter] = useState("");
+  const [hideCaution, setHideCaution] = useState(false);
   const [selectedListing, setSelectedListing] = useState(null);
   const [resumeProfile, setResumeProfile] = useState(readResumeProfile);
   const [sortBy, setSortBy] = useState("newest");
@@ -695,12 +762,33 @@ function App() {
     );
   }, [listings, resumeProfile]);
 
+  const trustByListing = useMemo(
+    () =>
+      new Map(
+        listings.map((listing) => [
+          listing,
+          scoreTrust({ ...listing, notes: getSavedState(listing).notes }),
+        ]),
+      ),
+    [listings, savedStates],
+  );
+
+  const highTrustCount = useMemo(
+    () => [...trustByListing.values()].filter((result) => result.tier === "High").length,
+    [trustByListing],
+  );
+
   const visibleListings = useMemo(() => {
     const query = search.trim().toLowerCase();
     return listings.filter((listing) => {
       if (getStatus(listing) !== activeStatus) return false;
       if (sourceFilter && listing.source_platform !== sourceFilter) return false;
       if (qualityFilter && (listing.quality_status || "Verified") !== qualityFilter) return false;
+      const trustTier = trustByListing.get(listing)?.tier;
+      if (hideCaution && trustTier === "Caution") return false;
+      if (trustFilter === "high" && trustTier !== "High") return false;
+      if (trustFilter === "medium-plus" && trustTier === "Caution") return false;
+      if (trustFilter === "caution" && trustTier !== "Caution") return false;
       if (
         resumeProfile &&
         showStrongMatches &&
@@ -741,12 +829,15 @@ function App() {
     activeStatus,
     sourceFilter,
     qualityFilter,
+    trustFilter,
+    hideCaution,
     locationFilter,
     search,
     savedStates,
     resumeProfile,
     showStrongMatches,
     matchByListing,
+    trustByListing,
   ]);
 
   const sortedListings = useMemo(() => {
@@ -759,6 +850,18 @@ function App() {
             (matchByListing.get(left)?.score || 0) ||
           compareNewest(left, right),
       );
+    } else if (sortBy === "best-match-trust") {
+      sorted.sort((left, right) => {
+        const leftMatch = matchByListing.get(left)?.score || 0;
+        const rightMatch = matchByListing.get(right)?.score || 0;
+        const leftTrust = trustByListing.get(left)?.score || 0;
+        const rightTrust = trustByListing.get(right)?.score || 0;
+        return (
+          rightMatch + rightTrust - (leftMatch + leftTrust) ||
+          rightMatch - leftMatch ||
+          compareNewest(left, right)
+        );
+      });
     } else if (sortBy === "company") {
       sorted.sort(
         (left, right) =>
@@ -770,7 +873,7 @@ function App() {
       sorted.sort(compareNewest);
     }
     return sorted;
-  }, [visibleListings, sortBy, matchByListing]);
+  }, [visibleListings, sortBy, matchByListing, trustByListing]);
 
   function updateResumeProfile(profile) {
     setResumeProfile(profile);
@@ -870,6 +973,13 @@ function App() {
             icon={CircleCheck}
             tone="stat-green"
             detail="sent so far"
+          />
+          <StatCard
+            label="High Trust"
+            value={highTrustCount}
+            icon={ShieldCheck}
+            tone="stat-trust"
+            detail="trust-screened"
           />
           <div className="source-summary">
             <div className="source-summary-heading">
@@ -980,6 +1090,16 @@ function App() {
               </select>
               <ChevronDown size={14} />
             </label>
+            <label className="filter-select filter-trust">
+              <span>Trust Level</span>
+              <select value={trustFilter} onChange={(event) => setTrustFilter(event.target.value)}>
+                <option value="">All Trust Levels</option>
+                <option value="high">High Trust Only</option>
+                <option value="medium-plus">Medium &amp; Above</option>
+                <option value="caution">Caution (Review)</option>
+              </select>
+              <ChevronDown size={14} />
+            </label>
           </div>
 
           <div className={`match-toolbar ${resumeProfile ? "" : "match-toolbar-inactive"}`}>
@@ -1001,6 +1121,9 @@ function App() {
               >
                 <option value="newest">Newest</option>
                 <option value="best-match">Best Match %</option>
+                <option value="best-match-trust" disabled={!resumeProfile}>
+                  Best Match + Trust
+                </option>
                 <option value="company">Company A–Z</option>
               </select>
               <ChevronDown size={14} />
@@ -1014,6 +1137,15 @@ function App() {
               />
               <span>Show ≥ 50% Match</span>
             </label>
+            <button
+              className={`trust-toggle ${hideCaution ? "trust-toggle-active" : ""}`}
+              type="button"
+              aria-pressed={hideCaution}
+              onClick={() => setHideCaution((current) => !current)}
+            >
+              <ShieldCheck size={14} />
+              {hideCaution ? "Caution Hidden" : "Hide Caution"}
+            </button>
           </div>
 
           <div className="results-caption">
@@ -1059,6 +1191,7 @@ function App() {
                   listing={listing}
                   status={getStatus(listing)}
                   matchDetails={resumeProfile ? matchByListing.get(listing) : null}
+                  trustResult={trustByListing.get(listing)}
                   onOpen={() => setSelectedListing(listing)}
                   onStatusChange={(status) => changeListingStatus(listing, status)}
                 />
@@ -1087,6 +1220,8 @@ function App() {
                   setSourceFilter("");
                   setLocationFilter("");
                   setQualityFilter("");
+                  setTrustFilter("");
+                  setHideCaution(false);
                 }}
               >
                 Clear filters
@@ -1110,6 +1245,7 @@ function App() {
           status={getStatus(selectedListing)}
           savedState={getSavedState(selectedListing)}
           matchDetails={resumeProfile ? matchByListing.get(selectedListing) : null}
+          trustResult={trustByListing.get(selectedListing)}
           onClose={() => setSelectedListing(null)}
           onStatusChange={(status) => changeListingStatus(selectedListing, status)}
           onNotesChange={(notes) => updateListing(selectedListing, { notes })}

@@ -15,6 +15,10 @@ The dashboard loads the live `internships.json` feed first. If it is unavailable
 
 Open **Resume profile** to upload or replace a PDF, DOCX, TXT, or Markdown resume. Text is extracted in the browser and is never uploaded; only the latest filename, detected skills, and timestamp are saved in `localStorage`. Review the detected skills, add or remove keywords, then sort and filter internships by their local match scores.
 
+## Trust screening
+
+Each listing gets a transparent rule-based trust score from its application host, source, collector quality status, company and role details, and possible red-flag phrases or links. This is a triage aid, not a guarantee that a company or listing is genuine; use the company verification links in the detail drawer before applying.
+
 Create a production build with `npm run build`.
 
 The root `render.yaml` blueprint configures a free Render Static Site using `frontend/` as the build root and rewrites app routes to `index.html`.
