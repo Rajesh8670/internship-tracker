@@ -19,6 +19,8 @@ Open **Resume profile** to upload or replace a PDF, DOCX, TXT, or Markdown resum
 
 Each listing gets a transparent rule-based trust score from its application host, source, collector quality status, company and role details, and possible red-flag phrases or links. This is a triage aid, not a guarantee that a company or listing is genuine; use the company verification links in the detail drawer before applying.
 
+The optional **Check with AI** action uses the separate Node backend in `backend/`. Set `VITE_VERIFY_API_URL` to that backend's base URL; the Gemini key belongs only in the backend's `GEMINI_API_KEY` environment variable.
+
 Create a production build with `npm run build`.
 
 The root `render.yaml` blueprint configures a free Render Static Site using `frontend/` as the build root and rewrites app routes to `index.html`.

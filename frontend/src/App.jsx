@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import ResumeProfile from "./ResumeProfile.jsx";
+import CompanyAiVerification from "./components/CompanyAiVerification.jsx";
 import { scoreListingMatch } from "./resumeUtils.js";
 import { scoreTrust } from "./utils/trustUtils.js";
 
@@ -476,6 +477,20 @@ function DetailDrawer({
                 </a>
               </div>
             </div>
+            <CompanyAiVerification
+              company={listing.company || ""}
+              role={listing.title || ""}
+              url={
+                listing.application_url ||
+                listing.applicationUrl ||
+                listing.url ||
+                listing.job_url ||
+                listing.jobUrl ||
+                listing.applyUrl ||
+                listing.link ||
+                ""
+              }
+            />
           </section>
 
           <div className="drawer-section">

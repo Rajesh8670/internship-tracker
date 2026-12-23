@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 logs/
 Rajesh_Resume.pdf
+node_modules/
