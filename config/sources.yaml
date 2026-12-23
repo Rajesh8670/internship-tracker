@@ -217,6 +217,39 @@ link_only_platforms:
   - indeed
   - wellfound
 
+# Apify Actors are configurable examples. Check each Actor's Input tab and
+# applicable site rules before enabling or changing its input/robots_urls.
+apify:
+  enabled: true
+  actors:
+    - enabled: false
+      actor_id: "cheap_scraper/linkedin-job-scraper"
+      source_name: "LinkedIn (Apify)"
+      input:
+        search_query: "internship"
+        location: "India"
+        maxItems: 25
+      max_items: 25
+      robots_urls:
+        - "https://www.linkedin.com/jobs/search/?keywords=internship"
+      # Leave disabled: the project's current LinkedIn robots check disallows crawling.
+    - enabled: false
+      actor_id: "automation-lab/india-jobs-feed"
+      source_name: "India Jobs Feed (Apify)"
+      input: {}
+      max_items: 25
+      robots_urls:
+        - "https://www.naukri.com/internship-jobs"
+        - "https://internshala.com/internships/"
+      # Leave disabled: the feed includes Naukri, whose current robots check disallows crawling.
+    - enabled: true
+      actor_id: "automation-lab/internshala-scraper"
+      source_name: "Internshala (Apify)"
+      input: {}
+      max_items: 25
+      robots_urls:
+        - "https://internshala.com/internships/software-development-internship/"
+
 # Optional direct scrapers; disabled by default to preserve link-only behavior.
 # These adapters still honor robots.txt and do not bypass login/CAPTCHA pages.
 jobspy:

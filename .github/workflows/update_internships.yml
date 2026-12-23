@@ -2,7 +2,7 @@ name: Update internships
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,8 @@ jobs:
 
       - name: Collect internships
         run: python -m src.main
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
 
       - name: Commit updated exports
         run: |

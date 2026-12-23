@@ -1,6 +1,7 @@
 """Registry of all modular internship source adapters."""
 
 from src.adapters.adzuna import AdzunaAdapter
+from src.adapters.apify_adapter import ApifyAdapter
 from src.adapters.arbeitnow import ArbeitnowAdapter
 from src.adapters.ashby import AshbyAdapter
 from src.adapters.base import BaseSourceAdapter
@@ -41,6 +42,7 @@ ADAPTER_REGISTRY: dict[str, type[BaseSourceAdapter]] = {
     "search_links": SearchLinksAdapter,
     "jobspy": JobSpyAdapter,
     "internshala": InternshalaAdapter,
+    "apify": ApifyAdapter,
 }
 
 __all__ = ["ADAPTER_REGISTRY", "BaseSourceAdapter"]

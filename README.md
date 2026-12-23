@@ -8,6 +8,7 @@ A free, open-source, modular internship aggregator that collects genuine interns
 - **Compliance First**: Never bypasses logins, CAPTCHAs, paywalls, or anti-bot protections. Direct LinkedIn/Naukri (JobSpy) and Internshala adapters are opt-in and disabled by default; the existing filtered links remain available in the Excel **`Search Links`** sheet.
 - **Non-Internship & Scam Filtering**: Rejects senior/full-time roles (even if they mention mentoring interns) and common scam signals (registration/training fees, WhatsApp/Telegram-only application links, MLM, daily-earning spam). Ambiguous legitimate links (e.g., Google Forms) are kept and highlighted as `Review`.
 - **Excel + JSON Upsert**: Deduplicates by canonicalized URL and `(company, title, location)` fingerprint and preserves older rows in both `internships.xlsx` and `internships.json`. Excel enables AutoFilter + frozen headers + clickable hyperlinks and logs per-source telemetry in `Run Summary`.
+- **Configurable Apify Actors**: Can import public internship dataset items from configured Apify Actors using `APIFY_TOKEN` from the environment; Actor inputs and item limits live in `config/sources.yaml`, and enabled Actors must pass configured robots.txt checks.
 
 ## Installation (Windows PowerShell)
 
