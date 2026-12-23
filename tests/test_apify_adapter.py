@@ -26,12 +26,12 @@ class FakeResponse:
         return self.payload
 
 
-def _adapter(actors):
+def _adapter(actors, max_records=25):
     return ApifyAdapter(
         http=SimpleNamespace(user_agent="InternshipPortalBot/1.0"),
         robots=AllowRobots(),
         config={"apify": {"enabled": True, "actors": actors}},
-        max_records=25,
+        max_records=max_records,
     )
 
 
@@ -219,3 +219,39 @@ def test_apify_actor_can_skip_local_robots_check_when_configured(monkeypatch):
     assert calls
     assert len(result.records) == 1
     assert result.stats.status == "ok"
+
+
+def test_naukri_actor_uses_minimum_50_api_items_only_for_that_actor(monkeypatch):
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+    calls = []
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda url, **kwargs: (calls.append(kwargs) or FakeResponse([])),
+    )
+    naukri_actor = _actor(
+        "muhammetakkurtt/naukri-job-scraper",
+        "Naukri (Apify)",
+    )
+    naukri_actor["max_items"] = 50
+    result = _adapter([naukri_actor], max_records=250).run()
+
+    assert result.stats.status == "ok"
+    assert calls[0]["params"]["maxItems"] == 50
+
+
+def test_other_actors_keep_their_configured_api_item_limit(monkeypatch):
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+    calls = []
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda url, **kwargs: (calls.append(kwargs) or FakeResponse([])),
+    )
+    linkedin_actor = _actor("curious_coder/linkedin-jobs-scraper", "LinkedIn")
+    linkedin_actor["max_items"] = 25
+
+    result = _adapter([linkedin_actor], max_records=250).run()
+
+    assert result.stats.status == "ok"
+    assert calls[0]["params"]["maxItems"] == 25

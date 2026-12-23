@@ -239,13 +239,14 @@ apify:
       actor_id: "muhammetakkurtt/naukri-job-scraper"
       source_name: "Naukri (Apify)"
       input:
-        jobBoard: "naukri"
         experience: "0"
         fetchDetails: false
         freshness: "30"
+        jobBoard: "naukri"
+        keyword: "software engineer intern"
+        maxJobs: 50
         walkin: false
-        searchUrl: "https://www.naukri.com/software-developer-internship-jobs"
-      max_items: 25
+      max_items: 50
       respect_robots: false
     - enabled: true
       actor_id: "automation-lab/internshala-scraper"

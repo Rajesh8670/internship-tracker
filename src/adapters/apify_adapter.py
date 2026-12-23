@@ -111,10 +111,15 @@ class ApifyAdapter(BaseSourceAdapter):
 
             encoded_actor_id = quote(actor_id.replace("/", "~"), safe="~")
             endpoint = _APIFY_SYNC_DATASET_URL.format(actor_id=encoded_actor_id)
+            request_max_items = (
+                max(max_items, 50)
+                if actor_id == "muhammetakkurtt/naukri-job-scraper"
+                else max_items
+            )
             try:
                 response = requests.post(
                     endpoint,
-                    params={"token": token, "maxItems": max_items},
+                    params={"token": token, "maxItems": request_max_items},
                     json=actor_input,
                     headers={"User-Agent": self.http.user_agent},
                     timeout=_APIFY_TIMEOUT_SEC,
