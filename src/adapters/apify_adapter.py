@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from typing import Any
 from urllib.parse import quote
@@ -121,10 +122,26 @@ class ApifyAdapter(BaseSourceAdapter):
                 if actor_id == "muhammetakkurtt/naukri-job-scraper"
                 else max_items
             )
+            request_params: dict[str, str | int | float] = {
+                "token": token,
+                "maxItems": request_max_items,
+            }
+            if "max_total_charge_usd" in actor:
+                try:
+                    max_charge_usd = float(actor["max_total_charge_usd"])
+                except (TypeError, ValueError):
+                    errors.append(f"{source_name}: max_total_charge_usd must be numeric")
+                    continue
+                if not math.isfinite(max_charge_usd) or max_charge_usd < 0:
+                    errors.append(f"{source_name}: max_total_charge_usd must be finite and non-negative")
+                    continue
+                if actor_id == "muhammetakkurtt/naukri-job-scraper":
+                    max_charge_usd = max(max_charge_usd, 0.10)
+                request_params["maxTotalChargeUsd"] = max_charge_usd
             try:
                 response = requests.post(
                     endpoint,
-                    params={"token": token, "maxItems": request_max_items},
+                    params=request_params,
                     json=actor_input,
                     headers={"User-Agent": self.http.user_agent},
                     timeout=_APIFY_TIMEOUT_SEC,

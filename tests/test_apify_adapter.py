@@ -235,10 +235,32 @@ def test_naukri_actor_uses_minimum_50_api_items_only_for_that_actor(monkeypatch)
         "Naukri (Apify)",
     )
     naukri_actor["max_items"] = 50
+    naukri_actor["max_total_charge_usd"] = 0.10
     result = _adapter([naukri_actor], max_records=250).run()
 
     assert result.stats.status == "ok"
     assert calls[0]["params"]["maxItems"] == 50
+    assert calls[0]["params"]["maxTotalChargeUsd"] == 0.10
+
+
+def test_naukri_charge_cap_is_raised_to_required_minimum(monkeypatch):
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+    calls = []
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda url, **kwargs: (calls.append(kwargs) or FakeResponse([])),
+    )
+    naukri_actor = _actor(
+        "muhammetakkurtt/naukri-job-scraper",
+        "Naukri (Apify)",
+    )
+    naukri_actor["max_total_charge_usd"] = 0.05
+
+    result = _adapter([naukri_actor], max_records=250).run()
+
+    assert result.stats.status == "ok"
+    assert calls[0]["params"]["maxTotalChargeUsd"] == 0.10
 
 
 def test_apify_http_error_logs_truncated_body_without_exposing_token(monkeypatch, caplog):
@@ -302,8 +324,25 @@ def test_other_actors_keep_their_configured_api_item_limit(monkeypatch):
     )
     linkedin_actor = _actor("curious_coder/linkedin-jobs-scraper", "LinkedIn")
     linkedin_actor["max_items"] = 25
+    linkedin_actor["max_total_charge_usd"] = 0.05
 
     result = _adapter([linkedin_actor], max_records=250).run()
 
     assert result.stats.status == "ok"
     assert calls[0]["params"]["maxItems"] == 25
+    assert calls[0]["params"]["maxTotalChargeUsd"] == 0.05
+
+
+def test_actor_without_charge_cap_does_not_receive_charge_parameter(monkeypatch):
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+    calls = []
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda url, **kwargs: (calls.append(kwargs) or FakeResponse([])),
+    )
+
+    result = _adapter([_actor("owner/internshala", "Internshala")]).run()
+
+    assert result.stats.status == "ok"
+    assert "maxTotalChargeUsd" not in calls[0]["params"]

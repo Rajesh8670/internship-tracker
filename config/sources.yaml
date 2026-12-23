@@ -247,6 +247,7 @@ apify:
         maxJobs: 50
         walkin: false
       max_items: 50
+      max_total_charge_usd: 0.10
       respect_robots: false
     - enabled: true
       actor_id: "automation-lab/internshala-scraper"
