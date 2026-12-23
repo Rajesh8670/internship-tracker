@@ -1,3 +1,7 @@
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+const PARSE_TIMEOUT_MS = 30_000;
+
 export const SKILL_DICTIONARY = [
   { name: "Python", category: "Languages", aliases: [] },
   { name: "JavaScript", category: "Languages", aliases: ["JS", "ECMAScript"] },
@@ -145,6 +149,31 @@ function readTextFile(file) {
   });
 }
 
+function withTimeout(promise, message, onTimeout) {
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      try {
+        onTimeout?.();
+      } catch (error) {
+        console.warn("Could not cancel timed-out resume parsing:", error);
+      }
+      reject(new Error(message));
+    }, PARSE_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+}
+
+async function extractPdfPages(document) {
+  const pages = [];
+  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+    const page = await document.getPage(pageNumber);
+    const content = await page.getTextContent();
+    pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
+  }
+  return pages.join("\n");
+}
+
 export async function extractResumeText(file) {
   const extension = file.name.split(".").pop()?.toLowerCase();
   let text;
@@ -152,35 +181,77 @@ export async function extractResumeText(file) {
   if (extension === "txt" || extension === "md") {
     text = await readTextFile(file);
   } else if (extension === "docx") {
-    const { default: mammoth } = await import("mammoth");
-    const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-    text = result.value;
-  } else if (extension === "pdf") {
-    const [pdfjsLib, worker] = await Promise.all([
-      import("pdfjs-dist"),
-      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-    ]);
-    pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
-    const document = await pdfjsLib.getDocument({
-      data: new Uint8Array(await file.arrayBuffer()),
-    }).promise;
     try {
-      const pages = [];
-      for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-        const page = await document.getPage(pageNumber);
-        const content = await page.getTextContent();
-        pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
-      }
-      text = pages.join("\n");
+      const { default: mammoth } = await import("mammoth");
+      const result = await withTimeout(
+        file.arrayBuffer().then((arrayBuffer) => mammoth.extractRawText({ arrayBuffer })),
+        "DOCX parsing timed out after 30 seconds. Try a smaller or re-saved DOCX file.",
+      );
+      text = result.value;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown DOCX parsing error";
+      if (detail.includes("timed out")) throw error;
+      throw new Error(`Could not parse this DOCX (${detail}). Try re-saving it as a standard DOCX file.`);
+    }
+  } else if (extension === "pdf") {
+    let document;
+    let destroyPromise;
+    const destroyDocument = () => {
+      if (!destroyPromise && document) destroyPromise = document.destroy();
+      return destroyPromise || Promise.resolve();
+    };
+    try {
+      const pdfjsLib = await import("pdfjs-dist");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+      const data = await withTimeout(
+        file.arrayBuffer(),
+        "Reading this PDF timed out after 30 seconds. Try a smaller or OCR-processed copy.",
+      );
+      const loadingTask = pdfjsLib.getDocument({
+        data: new Uint8Array(data),
+      });
+      document = await withTimeout(
+        loadingTask.promise,
+        "PDF parsing timed out after 30 seconds. Scanned/image-only PDFs need OCR before upload.",
+        () => {
+          void loadingTask
+            .destroy()
+            .catch((error) => console.warn("Could not stop timed-out PDF loading:", error));
+        },
+      );
+      text = await withTimeout(
+        extractPdfPages(document),
+        "PDF text extraction timed out after 30 seconds. Try a smaller PDF or an OCR-processed copy.",
+        () => {
+          void destroyDocument().catch((error) =>
+            console.warn("Could not stop timed-out PDF text extraction:", error),
+          );
+        },
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown PDF parsing error";
+      if (detail.includes("timed out")) throw error;
+      throw new Error(
+        `Could not parse this PDF (${detail}). If it is scanned or image-only, run OCR and try again.`,
+      );
     } finally {
-      await document.destroy();
+      await destroyDocument().catch((error) =>
+        console.warn("Could not finish PDF parser cleanup:", error),
+      );
     }
   } else {
     throw new Error("Choose a PDF, DOCX, TXT, or Markdown resume.");
   }
 
   const normalized = normalizeText(text);
-  if (!normalized) throw new Error("No readable text was found in this resume.");
+  if (!normalized && extension === "pdf") {
+    throw new Error(
+      "No searchable text was found in this PDF. It may be scanned or image-only; run OCR before uploading it.",
+    );
+  }
+  if (!normalized) {
+    throw new Error(`No readable text was found in this ${extension.toUpperCase()} resume.`);
+  }
   return normalized;
 }
 

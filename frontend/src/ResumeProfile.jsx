@@ -22,6 +22,7 @@ export default function ResumeProfile({ profile, onProfileChange }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState(null);
   const [newSkill, setNewSkill] = useState("");
   const fileInput = useRef(null);
   const skills = profile?.skills || [];
@@ -35,20 +36,34 @@ export default function ResumeProfile({ profile, onProfileChange }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!successMessage) return undefined;
+    const timeoutId = window.setTimeout(() => setSuccessMessage(null), 4500);
+    return () => window.clearTimeout(timeoutId);
+  }, [successMessage]);
+
   async function processFile(file) {
-    if (!file) return;
+    if (!file || isParsing) return;
     setError("");
+    setSuccessMessage(null);
     setIsParsing(true);
     try {
       const text = await extractResumeText(file);
+      const skills = detectResumeSkills(text);
+      const uploadedAt = new Date().toISOString();
       onProfileChange({
         filename: file.name,
-        skills: detectResumeSkills(text),
-        uploadedAt: new Date().toISOString(),
+        skills,
+        uploadedAt,
       });
       setNewSkill("");
+      setSuccessMessage({
+        text: `Resume updated: ${file.name} (${skills.length} skills detected)`,
+      });
     } catch (parseError) {
-      setError(parseError instanceof Error ? parseError.message : "The resume could not be read.");
+      const detail =
+        parseError instanceof Error ? parseError.message : "The resume could not be read.";
+      setError(`${detail} Your previous resume profile was kept.`);
     } finally {
       setIsParsing(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -74,8 +89,10 @@ export default function ResumeProfile({ profile, onProfileChange }) {
   }
 
   function clearProfile() {
+    if (isParsing) return;
     onProfileChange(null);
     setError("");
+    setSuccessMessage(null);
     setNewSkill("");
   }
 
@@ -127,7 +144,12 @@ export default function ResumeProfile({ profile, onProfileChange }) {
                     <strong title={profile.filename}>{profile.filename}</strong>
                     <span>{formatTimestamp(profile.uploadedAt)} · {skills.length} skills</span>
                   </div>
-                  <button className="resume-clear-button" type="button" onClick={clearProfile}>
+                  <button
+                    className="resume-clear-button"
+                    type="button"
+                    onClick={clearProfile}
+                    disabled={isParsing}
+                  >
                     Clear Resume
                   </button>
                 </div>
@@ -153,13 +175,22 @@ export default function ResumeProfile({ profile, onProfileChange }) {
                 <span className="resume-upload-icon">
                   {isParsing ? <span className="loading-spinner" /> : <Upload size={19} />}
                 </span>
-                <strong>{isParsing ? "Reading resume locally…" : "Drop your resume here"}</strong>
+                <strong>
+                  {isParsing
+                    ? "Reading resume locally…"
+                    : isDragging
+                      ? "Release to upload or replace your resume"
+                      : profile
+                        ? "Drop a file to replace your resume"
+                        : "Drop your resume here"}
+                </strong>
                 <span>PDF, DOCX, TXT, or Markdown · processed in this browser only</span>
                 <label
                   className={`resume-browse-button ${isParsing ? "resume-control-disabled" : ""}`}
                   htmlFor="resume-file-picker"
+                  aria-disabled={isParsing}
                 >
-                  Choose a file
+                  Upload / Replace Resume
                 </label>
                 <input
                   ref={fileInput}
@@ -168,7 +199,11 @@ export default function ResumeProfile({ profile, onProfileChange }) {
                   type="file"
                   accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
                   disabled={isParsing}
-                  onChange={(event) => processFile(event.target.files[0])}
+                  onChange={(event) => {
+                    const selectedFile = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    void processFile(selectedFile);
+                  }}
                 />
               </div>
 
@@ -176,6 +211,12 @@ export default function ResumeProfile({ profile, onProfileChange }) {
                 Your resume text is never uploaded or stored. Only the filename, detected skills,
                 and profile timestamp are saved in this browser.
               </p>
+
+              {successMessage && (
+                <p className="resume-success" role="status" aria-live="polite">
+                  {successMessage.text}
+                </p>
+              )}
 
               {error && <p className="resume-error" role="alert">{error}</p>}
 

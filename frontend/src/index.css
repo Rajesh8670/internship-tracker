@@ -1406,6 +1406,11 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
+.resume-clear-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .resume-dropzone {
   display: flex;
   min-height: 185px;
@@ -1422,8 +1427,9 @@ textarea:focus-visible {
 }
 
 .resume-dropzone-active {
-  border-color: #7480e8;
-  background: #f3f4ff;
+  border-color: #6473e7;
+  background: #f0f2ff;
+  box-shadow: 0 0 0 4px rgba(102, 116, 232, 0.09);
 }
 
 .resume-dropzone-busy {
@@ -1465,19 +1471,27 @@ textarea:focus-visible {
 }
 
 .resume-browse-button {
-  padding: 7px 11px;
-  margin-top: 2px;
-  color: #5663d4;
-  border: 1px solid #dfe2ff;
-  border-radius: 7px;
-  background: #fff;
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  margin-top: 4px;
+  color: #fff;
+  border: 1px solid #5968df;
+  border-radius: 9px;
+  background: #5968df;
+  box-shadow: 0 5px 12px rgba(89, 104, 223, 0.18);
   cursor: pointer;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
+  transition: transform 150ms ease, background 150ms ease, box-shadow 150ms ease;
 }
 
 .resume-browse-button:hover {
-  background: #f5f5ff;
+  transform: translateY(-1px);
+  background: #4d5bcf;
+  box-shadow: 0 7px 15px rgba(89, 104, 223, 0.23);
 }
 
 .resume-control-disabled {
@@ -1504,6 +1518,17 @@ textarea:focus-visible {
   border-radius: 8px;
   background: #fff5f5;
   font-size: 10px;
+}
+
+.resume-success {
+  padding: 10px 11px;
+  margin: 11px 0 0;
+  color: #2c7959;
+  border: 1px solid #d5eddf;
+  border-radius: 8px;
+  background: #effaf3;
+  font-size: 10px;
+  line-height: 1.5;
 }
 
 .resume-skills-section {
