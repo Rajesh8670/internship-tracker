@@ -20,9 +20,18 @@ import {
   X,
 } from "lucide-react";
 import ResumeProfile from "./ResumeProfile.jsx";
+import AssistedApplyActions from "./components/AssistedApplyActions.jsx";
 import CompanyAiVerification from "./components/CompanyAiVerification.jsx";
 import { scoreListingMatch } from "./resumeUtils.js";
-import { scoreTrust } from "./utils/trustUtils.js";
+import {
+  isEligibleForApplyQueue,
+  scoreTrust,
+} from "./utils/trustUtils.js";
+import {
+  AI_VERIFICATION_STORAGE_KEY,
+  normalizeCompanyName,
+  readCachedAiVerdicts,
+} from "./utils/companyVerificationCache.js";
 
 const DATA_URL =
   "https://raw.githubusercontent.com/Rajesh8670/internship-tracker/main/internships.json";
@@ -207,7 +216,29 @@ function TrustBadge({ trustResult }) {
   );
 }
 
-function ListingCard({ listing, status, matchDetails, trustResult, onOpen, onStatusChange }) {
+function getQueueQualificationReason(matchDetails, trustResult, aiVerdict) {
+  const reasons = [];
+  if (aiVerdict === "Genuine") reasons.push("AI Verified: Genuine");
+  if (matchDetails) {
+    reasons.push(`${matchDetails.score}% Match`);
+    if (matchDetails.matchedSkills.length) {
+      reasons.push(`${matchDetails.matchedSkills.length} matched skills`);
+    }
+  }
+  reasons.push(`${trustResult.tier} Trust`);
+  return reasons.join(" · ");
+}
+
+function ListingCard({
+  listing,
+  status,
+  matchDetails,
+  trustResult,
+  queueMode,
+  qualificationReason,
+  onOpen,
+  onStatusChange,
+}) {
   const remote =
     /remote/i.test(listing.work_mode || "") || /remote/i.test(listing.location || "");
 
@@ -257,6 +288,13 @@ function ListingCard({ listing, status, matchDetails, trustResult, onOpen, onSta
           </span>
         </div>
 
+        {queueMode && (
+          <div className="queue-qualification">
+            <span>Why it qualifies</span>
+            <p>{qualificationReason}</p>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
           <StatusBadge status={status} />
           <span className="card-open-hint">
@@ -265,49 +303,61 @@ function ListingCard({ listing, status, matchDetails, trustResult, onOpen, onSta
         </div>
       </button>
 
-      <div className="card-actions">
-        <button
-          className={`quick-action ${status === "Applied" ? "quick-action-active" : ""}`}
-          type="button"
-          onClick={() => toggleStatus("Applied")}
-          aria-label="Toggle applied status"
-          aria-pressed={status === "Applied"}
-        >
-          <Check size={14} />
-          Applied
-        </button>
-        <button
-          className={`quick-action ${status === "Saved" ? "quick-action-saved" : ""}`}
-          type="button"
-          onClick={() => toggleStatus("Saved")}
-          aria-label="Toggle saved status"
-          aria-pressed={status === "Saved"}
-        >
-          <Bookmark size={14} />
-          Save
-        </button>
-        <button
-          className={`quick-action quick-action-reject ${
-            status === "Rejected" ? "quick-action-rejected" : ""
-          }`}
-          type="button"
-          onClick={() => toggleStatus("Rejected")}
-          aria-label="Toggle rejected status"
-          aria-pressed={status === "Rejected"}
-        >
-          <X size={14} />
-          Reject
-        </button>
-        <button
-          className={`quick-action ${status === "Interview" ? "quick-action-interview" : ""}`}
-          type="button"
-          onClick={() => toggleStatus("Interview")}
-          aria-label="Toggle interview status"
-          aria-pressed={status === "Interview"}
-        >
-          <CalendarDays size={14} />
-          Interview
-        </button>
+      <div className={`card-actions ${queueMode ? "card-actions-queue" : ""}`}>
+        {queueMode ? (
+          <AssistedApplyActions
+            listing={listing}
+            status={status}
+            matchedSkills={matchDetails?.matchedSkills || []}
+            onStatusChange={onStatusChange}
+            variant="card"
+          />
+        ) : (
+          <>
+            <button
+              className={`quick-action ${status === "Applied" ? "quick-action-active" : ""}`}
+              type="button"
+              onClick={() => toggleStatus("Applied")}
+              aria-label="Toggle applied status"
+              aria-pressed={status === "Applied"}
+            >
+              <Check size={14} />
+              Applied
+            </button>
+            <button
+              className={`quick-action ${status === "Saved" ? "quick-action-saved" : ""}`}
+              type="button"
+              onClick={() => toggleStatus("Saved")}
+              aria-label="Toggle saved status"
+              aria-pressed={status === "Saved"}
+            >
+              <Bookmark size={14} />
+              Save
+            </button>
+            <button
+              className={`quick-action quick-action-reject ${
+                status === "Rejected" ? "quick-action-rejected" : ""
+              }`}
+              type="button"
+              onClick={() => toggleStatus("Rejected")}
+              aria-label="Toggle rejected status"
+              aria-pressed={status === "Rejected"}
+            >
+              <X size={14} />
+              Reject
+            </button>
+            <button
+              className={`quick-action ${status === "Interview" ? "quick-action-interview" : ""}`}
+              type="button"
+              onClick={() => toggleStatus("Interview")}
+              aria-label="Toggle interview status"
+              aria-pressed={status === "Interview"}
+            >
+              <CalendarDays size={14} />
+              Interview
+            </button>
+          </>
+        )}
         <label className="card-status-select">
           <span className="sr-only">Application status</span>
           <select
@@ -334,6 +384,7 @@ function DetailDrawer({
   savedState,
   matchDetails,
   trustResult,
+  onAiVerificationChange,
   onClose,
   onStatusChange,
   onNotesChange,
@@ -490,6 +541,7 @@ function DetailDrawer({
                 listing.link ||
                 ""
               }
+              onVerificationChange={onAiVerificationChange}
             />
           </section>
 
@@ -561,21 +613,13 @@ function DetailDrawer({
         </div>
 
         <div className="drawer-footer">
-          {listing.application_url ? (
-            <a
-              className="apply-link"
-              href={listing.application_url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open Application Link
-              <ExternalLink size={16} />
-            </a>
-          ) : (
-            <button className="apply-link apply-link-disabled" type="button" disabled>
-              Application link unavailable
-            </button>
-          )}
+          <AssistedApplyActions
+            listing={listing}
+            status={status}
+            matchedSkills={matchDetails?.matchedSkills || []}
+            onStatusChange={onStatusChange}
+            variant="drawer"
+          />
         </div>
       </aside>
     </div>
@@ -590,6 +634,7 @@ function App() {
   const [loadError, setLoadError] = useState("");
   const [savedStates, setSavedStates] = useState(readSavedStates);
   const [activeStatus, setActiveStatus] = useState("Not Applied");
+  const [activeView, setActiveView] = useState("status");
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
@@ -598,6 +643,8 @@ function App() {
   const [hideCaution, setHideCaution] = useState(false);
   const [selectedListing, setSelectedListing] = useState(null);
   const [resumeProfile, setResumeProfile] = useState(readResumeProfile);
+  const [resumeDialogOpen, setResumeDialogOpen] = useState(false);
+  const [aiVerdicts, setAiVerdicts] = useState(readCachedAiVerdicts);
   const [sortBy, setSortBy] = useState("newest");
   const [showStrongMatches, setShowStrongMatches] = useState(false);
   const [undoAction, setUndoAction] = useState(null);
@@ -673,6 +720,16 @@ function App() {
     const timeoutId = window.setTimeout(() => setUndoAction(null), 5000);
     return () => window.clearTimeout(timeoutId);
   }, [undoAction]);
+
+  useEffect(() => {
+    const refreshAiVerdicts = (event) => {
+      if (event.key === AI_VERIFICATION_STORAGE_KEY) {
+        setAiVerdicts(readCachedAiVerdicts());
+      }
+    };
+    window.addEventListener("storage", refreshAiVerdicts);
+    return () => window.removeEventListener("storage", refreshAiVerdicts);
+  }, []);
 
   const getStatus = (listing) => savedStates[getListingKey(listing)]?.status || "Not Applied";
   const getSavedState = (listing) =>
@@ -793,10 +850,38 @@ function App() {
     [trustByListing],
   );
 
+  const readyToApplyListings = useMemo(
+    () =>
+      listings.filter((listing) => {
+        const status = getStatus(listing);
+        if (status !== "Not Applied" && status !== "Saved") return false;
+        if (aiVerdicts[normalizeCompanyName(listing.company)] === "Avoid") return false;
+
+        const matchScore = resumeProfile
+          ? matchByListing.get(listing)?.score ?? 0
+          : null;
+        return isEligibleForApplyQueue(
+          listing,
+          matchScore,
+          trustByListing.get(listing),
+        );
+      }),
+    [listings, savedStates, aiVerdicts, resumeProfile, matchByListing, trustByListing],
+  );
+
+  const readyListingSet = useMemo(
+    () => new Set(readyToApplyListings),
+    [readyToApplyListings],
+  );
+
   const visibleListings = useMemo(() => {
     const query = search.trim().toLowerCase();
     return listings.filter((listing) => {
-      if (getStatus(listing) !== activeStatus) return false;
+      if (activeView === "queue") {
+        if (!readyListingSet.has(listing)) return false;
+      } else if (getStatus(listing) !== activeStatus) {
+        return false;
+      }
       if (sourceFilter && listing.source_platform !== sourceFilter) return false;
       if (qualityFilter && (listing.quality_status || "Verified") !== qualityFilter) return false;
       const trustTier = trustByListing.get(listing)?.tier;
@@ -841,7 +926,9 @@ function App() {
     });
   }, [
     listings,
+    activeView,
     activeStatus,
+    readyListingSet,
     sourceFilter,
     qualityFilter,
     trustFilter,
@@ -858,7 +945,25 @@ function App() {
   const sortedListings = useMemo(() => {
     const sorted = [...visibleListings];
 
-    if (sortBy === "best-match") {
+    if (activeView === "queue") {
+      sorted.sort((left, right) => {
+        const leftAiGenuine =
+          aiVerdicts[normalizeCompanyName(left.company)] === "Genuine";
+        const rightAiGenuine =
+          aiVerdicts[normalizeCompanyName(right.company)] === "Genuine";
+        if (leftAiGenuine !== rightAiGenuine) return leftAiGenuine ? -1 : 1;
+
+        const leftMatch = matchByListing.get(left)?.score || 0;
+        const rightMatch = matchByListing.get(right)?.score || 0;
+        const leftTrust = trustByListing.get(left)?.score || 0;
+        const rightTrust = trustByListing.get(right)?.score || 0;
+        return (
+          rightMatch + rightTrust - (leftMatch + leftTrust) ||
+          rightMatch - leftMatch ||
+          compareNewest(left, right)
+        );
+      });
+    } else if (sortBy === "best-match") {
       sorted.sort(
         (left, right) =>
           (matchByListing.get(right)?.score || 0) -
@@ -888,7 +993,7 @@ function App() {
       sorted.sort(compareNewest);
     }
     return sorted;
-  }, [visibleListings, sortBy, matchByListing, trustByListing]);
+  }, [visibleListings, activeView, sortBy, matchByListing, trustByListing, aiVerdicts]);
 
   function updateResumeProfile(profile) {
     setResumeProfile(profile);
@@ -898,10 +1003,16 @@ function App() {
     }
   }
 
+  function updateAiVerdict(companyKey, verdict) {
+    setAiVerdicts((current) => ({ ...current, [companyKey]: verdict }));
+  }
+
   const remoteCount = listings.filter(
     (listing) =>
       /remote/i.test(listing.work_mode || "") || /remote/i.test(listing.location || ""),
   ).length;
+  const resultsTotal =
+    activeView === "queue" ? readyToApplyListings.length : listings.length;
 
   return (
     <div className="app-shell">
@@ -925,7 +1036,12 @@ function App() {
           </div>
 
           <div className="topbar-right">
-            <ResumeProfile profile={resumeProfile} onProfileChange={updateResumeProfile} />
+            <ResumeProfile
+              profile={resumeProfile}
+              onProfileChange={updateResumeProfile}
+              open={resumeDialogOpen}
+              onOpenChange={setResumeDialogOpen}
+            />
             <span className={`sync-pill ${dataSource === "local" ? "sync-local" : ""}`}>
               <span className="sync-dot" />
               {dataSource === "local" ? "Local snapshot" : "Live feed"}
@@ -1020,24 +1136,35 @@ function App() {
         <section className="board-section">
           <div className="board-top">
             <div>
-              <h2>Your opportunities</h2>
-              <p>Keep promising roles moving through your pipeline.</p>
+              <h2>{activeView === "queue" ? "Ready to Apply" : "Your opportunities"}</h2>
+              <p>
+                {activeView === "queue"
+                  ? "A focused queue of roles that pass your trust and match checks."
+                  : "Keep promising roles moving through your pipeline."}
+              </p>
             </div>
             <div className="board-total">
               <span className="board-total-dot" />
-              {listings.length.toLocaleString()} roles tracked
+              {activeView === "queue"
+                ? `${readyToApplyListings.length.toLocaleString()} ready`
+                : `${listings.length.toLocaleString()} roles tracked`}
             </div>
           </div>
 
-          <div className="status-tabs" role="tablist" aria-label="Application status">
+          <div className="status-tabs" role="tablist" aria-label="Application views">
             {STATUS_OPTIONS.map((status) => (
               <button
-                className={`status-tab ${activeStatus === status ? "status-tab-active" : ""}`}
+                className={`status-tab ${
+                  activeView === "status" && activeStatus === status ? "status-tab-active" : ""
+                }`}
                 key={status}
                 type="button"
                 role="tab"
-                aria-selected={activeStatus === status}
-                onClick={() => setActiveStatus(status)}
+                aria-selected={activeView === "status" && activeStatus === status}
+                onClick={() => {
+                  setActiveView("status");
+                  setActiveStatus(status);
+                }}
               >
                 {status === "Applied" && <Check size={15} />}
                 {status === "Saved" && <Bookmark size={14} />}
@@ -1047,6 +1174,17 @@ function App() {
                 <span className="tab-count">{counts[status] || 0}</span>
               </button>
             ))}
+            <button
+              className={`status-tab ${activeView === "queue" ? "status-tab-active" : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={activeView === "queue"}
+              onClick={() => setActiveView("queue")}
+            >
+              <CircleCheck size={15} />
+              Ready to Apply
+              <span className="tab-count">{readyToApplyListings.length}</span>
+            </button>
           </div>
 
           <div className="filter-bar">
@@ -1129,8 +1267,8 @@ function App() {
             <label className="filter-select match-sort">
               <span>Sort by</span>
               <select
-                value={sortBy}
-                disabled={!resumeProfile}
+                value={activeView === "queue" ? "best-match-trust" : sortBy}
+                disabled={!resumeProfile || activeView === "queue"}
                 onChange={(event) => setSortBy(event.target.value)}
                 aria-label="Sort internships"
               >
@@ -1163,10 +1301,25 @@ function App() {
             </button>
           </div>
 
+          {activeView === "queue" && !resumeProfile && (
+            <div className="queue-resume-prompt">
+              <span className="queue-prompt-icon">
+                <Sparkles size={16} />
+              </span>
+              <p>
+                Upload your resume to require a 50%+ match and see matched skills. Until then,
+                this queue uses trust screening and excludes cached AI Avoid verdicts.
+              </p>
+              <button type="button" onClick={() => setResumeDialogOpen(true)}>
+                Open Resume Profile
+              </button>
+            </div>
+          )}
+
           <div className="results-caption">
             <span>
               Showing <strong>{visibleListings.length.toLocaleString()}</strong> of{" "}
-              <strong>{listings.length.toLocaleString()}</strong> opportunities
+              <strong>{resultsTotal.toLocaleString()}</strong> opportunities
             </span>
             <span className="results-caption-right">
               <span className="quality-dot" />
@@ -1207,6 +1360,16 @@ function App() {
                   status={getStatus(listing)}
                   matchDetails={resumeProfile ? matchByListing.get(listing) : null}
                   trustResult={trustByListing.get(listing)}
+                  queueMode={activeView === "queue"}
+                  qualificationReason={
+                    activeView === "queue"
+                      ? getQueueQualificationReason(
+                          resumeProfile ? matchByListing.get(listing) : null,
+                          trustByListing.get(listing),
+                          aiVerdicts[normalizeCompanyName(listing.company)],
+                        )
+                      : ""
+                  }
                   onOpen={() => setSelectedListing(listing)}
                   onStatusChange={(status) => changeListingStatus(listing, status)}
                 />
@@ -1218,29 +1381,37 @@ function App() {
                 <Search size={21} />
               </span>
               <h3>
-                {activeStatus === "Not Applied"
-                  ? "You’re all caught up"
-                  : `No ${activeStatus.toLowerCase()} opportunities yet`}
+                {activeView === "queue"
+                  ? "No roles are ready to apply yet"
+                  : activeStatus === "Not Applied"
+                    ? "You’re all caught up"
+                    : `No ${activeStatus.toLowerCase()} opportunities yet`}
               </h3>
               <p>
-                {activeStatus === "Not Applied"
-                  ? "Try another status tab or clear a filter to see more internships."
-                  : "Change a listing’s status to see it appear in this view."}
+                {activeView === "queue"
+                  ? readyToApplyListings.length
+                    ? "No eligible roles match the current filters. Clear filters to review the queue."
+                    : "Queue entries must be Not Applied or Saved, pass the trust check, and avoid a cached AI Avoid verdict. With a resume, they also need a 50%+ match."
+                  : activeStatus === "Not Applied"
+                    ? "Try another status tab or clear a filter to see more internships."
+                    : "Change a listing’s status to see it appear in this view."}
               </p>
-              <button
-                className="secondary-button mt-4"
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setSourceFilter("");
-                  setLocationFilter("");
-                  setQualityFilter("");
-                  setTrustFilter("");
-                  setHideCaution(false);
-                }}
-              >
-                Clear filters
-              </button>
+              {(activeView !== "queue" || readyToApplyListings.length > 0) && (
+                <button
+                  className="secondary-button mt-4"
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setSourceFilter("");
+                    setLocationFilter("");
+                    setQualityFilter("");
+                    setTrustFilter("");
+                    setHideCaution(false);
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -1261,6 +1432,7 @@ function App() {
           savedState={getSavedState(selectedListing)}
           matchDetails={resumeProfile ? matchByListing.get(selectedListing) : null}
           trustResult={trustByListing.get(selectedListing)}
+          onAiVerificationChange={updateAiVerdict}
           onClose={() => setSelectedListing(null)}
           onStatusChange={(status) => changeListingStatus(selectedListing, status)}
           onNotesChange={(notes) => updateListing(selectedListing, { notes })}

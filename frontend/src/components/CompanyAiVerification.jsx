@@ -1,21 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw, Sparkles } from "lucide-react";
+import {
+  AI_VERIFICATION_CACHE_TTL_MS,
+  AI_VERIFICATION_STORAGE_KEY,
+  normalizeCompanyName,
+} from "../utils/companyVerificationCache.js";
 
-const STORAGE_KEY = "internship-atlas:company-verification:v1";
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const API_BASE_URL = String(import.meta.env.VITE_VERIFY_API_URL || "")
   .trim()
   .replace(/\/+$/, "");
 const VERDICTS = ["Genuine", "Caution", "Avoid", "Unknown"];
 const CONFIDENCE_LEVELS = ["High", "Medium", "Low"];
-
-function normalizeCompanyName(company) {
-  return String(company || "")
-    .normalize("NFKC")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-}
 
 function safeSourceUrl(value) {
   if (typeof value !== "string") return "";
@@ -66,7 +61,7 @@ function normalizeResult(value) {
 function readCachedResult(companyKey) {
   if (!companyKey) return null;
   try {
-    const serialized = localStorage.getItem(STORAGE_KEY);
+    const serialized = localStorage.getItem(AI_VERIFICATION_STORAGE_KEY);
     if (!serialized) return null;
     const cache = JSON.parse(serialized);
     if (
@@ -80,7 +75,7 @@ function readCachedResult(companyKey) {
     const result = normalizeResult(cache[companyKey]);
     const checkedAt = Date.parse(result.checkedAt);
     const age = Date.now() - checkedAt;
-    return Number.isFinite(checkedAt) && age >= 0 && age < CACHE_TTL_MS
+    return Number.isFinite(checkedAt) && age >= 0 && age < AI_VERIFICATION_CACHE_TTL_MS
       ? result
       : null;
   } catch (error) {
@@ -91,11 +86,11 @@ function readCachedResult(companyKey) {
 
 function saveCachedResult(companyKey, result) {
   try {
-    const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    const existing = JSON.parse(localStorage.getItem(AI_VERIFICATION_STORAGE_KEY) || "{}");
     const cache =
       existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {};
     cache[companyKey] = result;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+    localStorage.setItem(AI_VERIFICATION_STORAGE_KEY, JSON.stringify(cache));
   } catch (error) {
     console.error("Could not save company verification:", error);
   }
@@ -110,7 +105,12 @@ function formatCheckedAt(value) {
   }).format(date);
 }
 
-export default function CompanyAiVerification({ company, role, url }) {
+export default function CompanyAiVerification({
+  company,
+  role,
+  url,
+  onVerificationChange,
+}) {
   const companyKey = normalizeCompanyName(company);
   const [resultState, setResultState] = useState(() => ({
     companyKey,
@@ -170,6 +170,7 @@ export default function CompanyAiVerification({ company, role, url }) {
       const nextResult = normalizeResult(payload);
       setResultState({ companyKey, result: nextResult });
       saveCachedResult(companyKey, nextResult);
+      onVerificationChange?.(companyKey, nextResult.verdict);
     } catch (requestError) {
       if (requestController.current !== controller) return;
       setError(

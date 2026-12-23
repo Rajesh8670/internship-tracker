@@ -17,8 +17,15 @@ function formatTimestamp(value) {
   }).format(date)}`;
 }
 
-export default function ResumeProfile({ profile, onProfileChange }) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function ResumeProfile({
+  profile,
+  onProfileChange,
+  open: requestedOpen,
+  onOpenChange,
+}) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = requestedOpen ?? internalOpen;
+  const changeOpen = onOpenChange || setInternalOpen;
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [error, setError] = useState("");
@@ -30,11 +37,11 @@ export default function ResumeProfile({ profile, onProfileChange }) {
   useEffect(() => {
     if (!isOpen) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") changeOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, changeOpen]);
 
   useEffect(() => {
     if (!successMessage) return undefined;
@@ -101,7 +108,7 @@ export default function ResumeProfile({ profile, onProfileChange }) {
       <button
         className={`resume-trigger ${profile ? "resume-trigger-active" : ""}`}
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => changeOpen(true)}
         aria-haspopup="dialog"
         aria-label={profile ? `Resume profile, ${skills.length} skills` : "Set up resume profile"}
       >
@@ -110,7 +117,7 @@ export default function ResumeProfile({ profile, onProfileChange }) {
       </button>
 
       {isOpen && (
-        <div className="resume-backdrop" onMouseDown={() => setIsOpen(false)}>
+        <div className="resume-backdrop" onMouseDown={() => changeOpen(false)}>
           <section
             className="resume-drawer"
             role="dialog"
@@ -129,7 +136,7 @@ export default function ResumeProfile({ profile, onProfileChange }) {
               <button
                 className="icon-button"
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => changeOpen(false)}
                 aria-label="Close resume profile"
               >
                 <X size={19} />
