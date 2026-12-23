@@ -1,0 +1,238 @@
+# =============================================================================
+# AI Internship Search Portal — Source & Search Configuration
+# =============================================================================
+# All primary sources below are FREE, KEYLESS, and AUTHORIZED public APIs/feeds.
+# Add any extra company ATS slug or robots-permitted career page URL at any time.
+
+settings:
+  user_agent: "InternshipPortalBot/1.0 (+local-personal-use; respects-robots-txt)"
+  request_timeout: 20
+  default_delay: 0.8
+  max_retries: 2
+  max_per_source: 250
+  enable_crawl4ai: true
+  enable_playwright_fallback: true
+  respect_robots_txt: true
+
+# Used by the link-only generator (LinkedIn, Internshala, Naukri, Indeed, Wellfound)
+# and default query keywords for keyed APIs (Adzuna, Jooble).
+search_presets:
+  roles:
+    - "Software Developer"
+    - "SDE"
+    - "Web Developer"
+    - "Full Stack Developer"
+    - "AI ML"
+    - "Data Science"
+    - "Python Developer"
+    - "Java Developer"
+  locations:
+    - "India"
+    - "Remote"
+    - "Bengaluru"
+    - "Hyderabad"
+    - "Pune"
+  skills:
+    - "C++"
+    - "Java"
+    - "React"
+    - "Python"
+    - "Machine Learning"
+
+# Free, keyless public job feed & RSS adapters (aggregate across ALL companies)
+feeds:
+  arbeitnow: true
+  jobicy: true
+  himalayas: true
+  remoteok: true
+  weworkremotely: true
+  themuse: true
+  github_feeds: true
+  adzuna: true    # Auto-skips cleanly if ADZUNA_APP_ID / ADZUNA_APP_KEY are unset
+  jooble: true    # Auto-skips cleanly if JOOBLE_API_KEY is unset
+
+# Public GitHub raw internship feeds (open-source community lists; zero auth)
+github_feeds:
+  - name: "FresherFlow India"
+    url: "https://raw.githubusercontent.com/FresherFlow/India-Jobs-Internships/main/data/jobs.json"
+    format: "fresherflow_json"
+  - name: "SimplifyJobs Summer 2027"
+    url: "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json"
+    format: "simplify_json"
+  - name: "SimplifyJobs Summer 2026"
+    url: "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json"
+    format: "simplify_json"
+  - name: "SimplifyJobs New Grad & Intern Fallback"
+    url: "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/README.md"
+    format: "markdown_table"
+    enabled: false
+
+# -----------------------------------------------------------------------------
+# Public ATS Job Board Tokens (Keyless Official JSON APIs)
+# Any invalid/renamed slug logs a warning and is safely skipped.
+# -----------------------------------------------------------------------------
+greenhouse_boards:
+  - stripe
+  - databricks
+  - figma
+  - coinbase
+  - cloudflare
+  - gitlab
+  - reddit
+  - airbnb
+  - doordash
+  - pinterest
+  - discord
+  - dropbox
+  - mongodb
+  - elastic
+  - twilio
+  - okta
+  - hubspot
+  - brex
+  - robinhood
+  - grammarly
+  - duolingo
+  - anthropic
+  - scaleai
+  - razorpay
+  - postman
+  - browserstack
+  - groww
+  - cred
+  - meesho
+  - rubrik
+  - zscaler
+  - crowdstrike
+  - datadog
+  - samsara
+  - instacart
+  - lyft
+  - block
+  - plaid
+  - affirm
+  - waymo
+  - notion
+  - airtable
+  - asana
+  - elastic
+  - hashicorp
+
+lever_boards:
+  - palantir
+  - spotify
+  - wealthsimple
+  - zoox
+  - attentive
+  - mistral
+  - plaid
+  - shopify
+  - koho
+  - shieldai
+  - flexport
+  - outlier
+  - lattice
+  - fivetran
+  - benchling
+  - samsara
+  - rippling
+  - color
+  - coursera
+  - whoop
+
+ashby_boards:
+  - openai
+  - notion
+  - linear
+  - ramp
+  - replit
+  - vercel
+  - perplexity
+  - langchain
+  - cohere
+  - modal
+  - supabase
+  - posthog
+  - elevenlabs
+  - runway
+  - cursor
+  - anyscale
+  - pinecone
+  - clerk
+  - resend
+  - vanta
+  - loom
+  - zapier
+  - watershed
+
+smartrecruiters_companies:
+  - Visa
+  - BoschGroup
+  - Siemens
+  - PublicisSapient
+  - WesternDigital
+  - Freshworks
+  - Adobe
+  - Equifax
+  - ServiceNow
+  - Intuit
+  - Nielsen
+  - Mastercard
+
+workable_accounts:
+  - huggingface
+  - canonical
+  - deel
+  - remotely
+  - turing
+
+recruitee_accounts:
+  - bunq
+
+# -----------------------------------------------------------------------------
+# Public Company Career Pages (Crawl4AI primary + Playwright fallback)
+# STRICTLY respects robots.txt and skips any page requiring login/CAPTCHA.
+# -----------------------------------------------------------------------------
+career_pages:
+  - name: "Mozilla Careers"
+    url: "https://www.mozilla.org/en-US/careers/listings/"
+    company: "Mozilla"
+  - name: "Automattic Careers"
+    url: "https://automattic.com/work-with-us/"
+    company: "Automattic"
+  - name: "Wikimedia Careers"
+    url: "https://wikimediafoundation.org/about/jobs/"
+    company: "Wikimedia Foundation"
+  - name: "Canonical Careers"
+    url: "https://canonical.com/careers/all"
+    company: "Canonical"
+
+# -----------------------------------------------------------------------------
+# Restricted Platforms — Link-Only Mode (NO unauthorized scraping)
+# -----------------------------------------------------------------------------
+link_only_platforms:
+  - linkedin
+  - internshala
+  - naukri
+  - indeed
+  - wellfound
+
+# Optional direct scrapers; disabled by default to preserve link-only behavior.
+# These adapters still honor robots.txt and do not bypass login/CAPTCHA pages.
+jobspy:
+  enabled: false
+  sites:
+    - linkedin
+    - naukri
+  search_term: "intern"
+  location: "India"
+  hours_old: 24
+  job_type: "internship"
+  results_wanted: 25
+
+internshala:
+  enabled: false
+  category_slugs:
+    - software-development-internship
+    - web-development-internship
+  request_timeout: 20
