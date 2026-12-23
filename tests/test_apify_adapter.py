@@ -17,10 +17,11 @@ class DenyRobots:
 
 
 class FakeResponse:
-    def __init__(self, payload, status_code=200):
+    def __init__(self, payload, status_code=200, text=""):
         self.payload = payload
         self.status_code = status_code
         self.ok = 200 <= status_code < 400
+        self.text = text
 
     def json(self):
         return self.payload
@@ -238,6 +239,57 @@ def test_naukri_actor_uses_minimum_50_api_items_only_for_that_actor(monkeypatch)
 
     assert result.stats.status == "ok"
     assert calls[0]["params"]["maxItems"] == 50
+
+
+def test_apify_http_error_logs_truncated_body_without_exposing_token(monkeypatch, caplog):
+    token = "secret-apify-token"
+    monkeypatch.setenv("APIFY_TOKEN", token)
+    response_body = f"bad input: {token} " + ("x" * 600)
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda *args, **kwargs: FakeResponse(
+            {"error": "bad input"},
+            status_code=400,
+            text=response_body,
+        ),
+    )
+
+    result = _adapter([_actor("owner/test-actor", "Test Actor")]).run()
+    body_snippet = response_body[:500].replace(token, "[REDACTED]")
+
+    assert "HTTP 400" in result.stats.error
+    assert body_snippet in result.stats.error
+    assert body_snippet in caplog.text
+    assert token not in result.stats.error
+    assert token not in caplog.text
+    assert ("x" * 501) not in result.stats.error
+
+
+def test_apify_adapter_maps_naukri_jd_url_and_created_date(monkeypatch):
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+    monkeypatch.setattr(
+        apify_module.requests,
+        "post",
+        lambda *args, **kwargs: FakeResponse(
+            [
+                {
+                    "title": "Software Engineer Intern",
+                    "companyName": "Acme",
+                    "jdURL": "https://www.naukri.com/job-listing-123",
+                    "createdDate": "2026-12-23",
+                }
+            ]
+        ),
+    )
+    actor = _actor("muhammetakkurtt/naukri-job-scraper", "Naukri (Apify)")
+    actor["max_items"] = 50
+
+    result = _adapter([actor], max_records=100).run()
+
+    assert len(result.records) == 1
+    assert result.records[0].application_url == "https://www.naukri.com/job-listing-123"
+    assert result.records[0].posted_date == "2026-12-23"
 
 
 def test_other_actors_keep_their_configured_api_item_limit(monkeypatch):

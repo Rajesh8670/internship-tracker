@@ -40,6 +40,11 @@ def _http_error_message(status_code: int) -> str:
     return f"HTTP {status_code}"
 
 
+def _http_response_error(source_name: str, response: requests.Response, token: str) -> str:
+    body = response.text[:500].replace(token, "[REDACTED]")
+    return f"{source_name}: {_http_error_message(response.status_code)}; response body: {body}"
+
+
 class ApifyAdapter(BaseSourceAdapter):
     """Runs configured Apify Actors and maps their dataset items to internship records."""
 
@@ -141,8 +146,8 @@ class ApifyAdapter(BaseSourceAdapter):
                 self.logger.warning("[apify] %s", message)
                 continue
 
-            if not response.ok:
-                message = f"{source_name}: {_http_error_message(response.status_code)}"
+            if not 200 <= response.status_code < 300:
+                message = _http_response_error(source_name, response, token)
                 errors.append(message)
                 self.logger.warning("[apify] %s", message)
                 continue
@@ -171,13 +176,13 @@ class ApifyAdapter(BaseSourceAdapter):
                     record = self.build_record(
                         title=_value(item, "title", "position"),
                         company=_value(item, "company", "companyName", "organization"),
-                        application_url=_value(item, "url", "jobUrl", "link", "applyUrl"),
+                        application_url=_value(item, "url", "jobUrl", "jdURL", "link", "applyUrl"),
                         source_platform=source_name,
                         location=_value(item, "location") or "Not specified",
                         raw_description=_value(item, "description", "jobDescription"),
                         employment_type="internship",
                         explicit_stipend=_value(item, "stipend", "salary"),
-                        posted_date=_value(item, "postedAt", "date"),
+                        posted_date=_value(item, "postedAt", "createdDate", "date"),
                         stats=stats,
                     )
                 except (TypeError, ValueError) as exc:
