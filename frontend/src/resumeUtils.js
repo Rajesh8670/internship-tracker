@@ -149,17 +149,10 @@ function readTextFile(file) {
   });
 }
 
-function withTimeout(promise, message, onTimeout) {
+function withTimeout(promise, message) {
   let timeoutId;
   const timeout = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      try {
-        onTimeout?.();
-      } catch (error) {
-        console.warn("Could not cancel timed-out resume parsing:", error);
-      }
-      reject(new Error(message));
-    }, PARSE_TIMEOUT_MS);
+    timeoutId = setTimeout(() => reject(new Error(message)), PARSE_TIMEOUT_MS);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
 }
@@ -194,12 +187,7 @@ export async function extractResumeText(file) {
       throw new Error(`Could not parse this DOCX (${detail}). Try re-saving it as a standard DOCX file.`);
     }
   } else if (extension === "pdf") {
-    let document;
-    let destroyPromise;
-    const destroyDocument = () => {
-      if (!destroyPromise && document) destroyPromise = document.destroy();
-      return destroyPromise || Promise.resolve();
-    };
+    let loadingTask;
     try {
       const pdfjsLib = await import("pdfjs-dist");
       pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -207,26 +195,16 @@ export async function extractResumeText(file) {
         file.arrayBuffer(),
         "Reading this PDF timed out after 30 seconds. Try a smaller or OCR-processed copy.",
       );
-      const loadingTask = pdfjsLib.getDocument({
+      loadingTask = pdfjsLib.getDocument({
         data: new Uint8Array(data),
       });
-      document = await withTimeout(
+      const pdf = await withTimeout(
         loadingTask.promise,
         "PDF parsing timed out after 30 seconds. Scanned/image-only PDFs need OCR before upload.",
-        () => {
-          void loadingTask
-            .destroy()
-            .catch((error) => console.warn("Could not stop timed-out PDF loading:", error));
-        },
       );
       text = await withTimeout(
-        extractPdfPages(document),
+        extractPdfPages(pdf),
         "PDF text extraction timed out after 30 seconds. Try a smaller PDF or an OCR-processed copy.",
-        () => {
-          void destroyDocument().catch((error) =>
-            console.warn("Could not stop timed-out PDF text extraction:", error),
-          );
-        },
       );
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Unknown PDF parsing error";
@@ -235,9 +213,13 @@ export async function extractResumeText(file) {
         `Could not parse this PDF (${detail}). If it is scanned or image-only, run OCR and try again.`,
       );
     } finally {
-      await destroyDocument().catch((error) =>
-        console.warn("Could not finish PDF parser cleanup:", error),
-      );
+      try {
+        if (typeof loadingTask?.destroy === "function") {
+          await loadingTask.destroy();
+        }
+      } catch (cleanupError) {
+        console.warn("Could not finish PDF parser cleanup:", cleanupError);
+      }
     }
   } else {
     throw new Error("Choose a PDF, DOCX, TXT, or Markdown resume.");
