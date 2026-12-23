@@ -213,6 +213,43 @@ function groundedSources(candidate) {
   return [...uniqueSources.values()].slice(0, 10);
 }
 
+function isSearchGroundingEnabled() {
+  const setting = String(process.env.ENABLE_SEARCH_GROUNDING || "true")
+    .trim()
+    .toLowerCase();
+  return !["false", "0", "no", "off"].includes(setting);
+}
+
+function makeGeminiRequestBody(request, includeSearchGrounding) {
+  const body = {
+    contents: [{ role: "user", parts: [{ text: makePrompt(request) }] }],
+    generationConfig: { temperature: 0.2 },
+  };
+  if (includeSearchGrounding) body.tools = [{ google_search: {} }];
+  return body;
+}
+
+async function readGeminiErrorMessage(response) {
+  try {
+    const errorPayload = await response.json();
+    const message = errorPayload?.error?.message;
+    return typeof message === "string" && message.trim()
+      ? message.trim().slice(0, 1000)
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function isSearchGroundingQuotaError(status, message) {
+  return (
+    status === 429 ||
+    /quota|resource[_ ]exhausted|rate.?limit|ground(?:ing|ed)|google[_ ]search|search tool/i.test(
+      message,
+    )
+  );
+}
+
 async function verifyWithGemini(request) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -230,17 +267,34 @@ async function verifyWithGemini(request) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let response;
-  try {
-    response = await fetch(endpoint, {
+  let googleErrorMessage = "";
+  const searchGroundingEnabled = isSearchGroundingEnabled();
+  let grounded = searchGroundingEnabled;
+  const sendRequest = (includeSearchGrounding) =>
+    fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: makePrompt(request) }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.2 },
-      }),
+      body: JSON.stringify(makeGeminiRequestBody(request, includeSearchGrounding)),
     });
+
+  try {
+    response = await sendRequest(grounded);
+    googleErrorMessage = response.ok ? "" : await readGeminiErrorMessage(response);
+    if (
+      grounded &&
+      !response.ok &&
+      isSearchGroundingQuotaError(response.status, googleErrorMessage)
+    ) {
+      console.warn(
+        `[gemini] Google Search grounding failed with HTTP ${response.status}: ${
+          googleErrorMessage || "quota or grounding error"
+        }; retrying without grounding.`,
+      );
+      response = await sendRequest(false);
+      grounded = false;
+      googleErrorMessage = response.ok ? "" : await readGeminiErrorMessage(response);
+    }
   } catch (error) {
     if (controller.signal.aborted) {
       throw httpError(504, "Gemini verification timed out. Please try again.");
@@ -251,18 +305,6 @@ async function verifyWithGemini(request) {
     clearTimeout(timeoutId);
   }
 
-  let googleErrorMessage = "";
-  if (!response.ok) {
-    try {
-      const errorPayload = await response.json();
-      const message = errorPayload?.error?.message;
-      if (typeof message === "string" && message.trim()) {
-        googleErrorMessage = message.trim().slice(0, 1000);
-      }
-    } catch {
-      // Fall back to the HTTP status when Gemini does not return JSON.
-    }
-  }
   const failureMessage = googleErrorMessage
     ? `Gemini returned HTTP ${response.status}: ${googleErrorMessage}`
     : `Gemini verification failed with HTTP ${response.status}.`;
@@ -293,10 +335,23 @@ async function verifyWithGemini(request) {
     throw httpError(502, "Gemini did not return a verification summary.");
   }
 
+  const result = validateModelResult(parseModelJson(responseText));
+  const groundingSucceeded = grounded && Boolean(candidate?.groundingMetadata);
+  const groundingNote = !groundingSucceeded
+    ? searchGroundingEnabled
+      ? "Live web search was unavailable on the current API tier; this result was generated without live web search."
+      : "Live web search was unavailable because search grounding is disabled in backend configuration."
+    : "";
+  const confidence =
+    !groundingSucceeded && result.confidence === "High" ? "Medium" : result.confidence;
+
   return {
-    ...validateModelResult(parseModelJson(responseText)),
-    sources: groundedSources(candidate),
+    ...result,
+    confidence,
+    summary: groundingNote ? `${result.summary} ${groundingNote}` : result.summary,
+    sources: groundingSucceeded ? groundedSources(candidate) : [],
     checkedAt: new Date().toISOString(),
+    grounded: groundingSucceeded,
   };
 }
 
