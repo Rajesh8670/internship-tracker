@@ -10,14 +10,12 @@ function StatCard({ label, value, icon: Icon, tone, detail }) {
   return (
     <div className="stat-card">
       <div className={`stat-icon ${tone}`}>
-        <Icon size={18} strokeWidth={2.1} />
+        <Icon size={20} strokeWidth={2.1} />
       </div>
-      <div className="min-w-0">
+      <div className="stat-card-body">
         <p className="stat-label">{label}</p>
-        <div className="flex items-end gap-2">
-          <p className="stat-value">{value.toLocaleString()}</p>
-          {detail && <span className="stat-detail">{detail}</span>}
-        </div>
+        <p className="stat-value">{value.toLocaleString()}</p>
+        {detail && <span className="stat-detail">{detail}</span>}
       </div>
     </div>
   );
@@ -62,7 +60,7 @@ export default function SummaryStrip({
       <div className="source-summary">
         <div className="source-summary-heading">
           <span className="source-summary-icon">
-            <SlidersHorizontal size={16} />
+            <SlidersHorizontal size={18} />
           </span>
           <div>
             <p className="stat-label">Sources</p>

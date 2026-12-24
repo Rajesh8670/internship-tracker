@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, Plus, Sparkles, Upload, X } from "lucide-react";
+import { FileText, Plus, Upload, X } from "lucide-react";
 import {
   canonicalizeSkill,
   detectResumeSkills,
@@ -127,7 +127,7 @@ export default function ResumeProfile({
           >
             <div className="resume-drawer-header">
               <div className="resume-drawer-title">
-                <span className="resume-icon"><Sparkles size={17} /></span>
+                <span className="resume-icon"><FileText size={17} /></span>
                 <div>
                   <h2 id="resume-title">Resume profile</h2>
                   <p>Private, local resume parsing and job matching</p>
@@ -157,7 +157,7 @@ export default function ResumeProfile({
                     onClick={clearProfile}
                     disabled={isParsing}
                   >
-                    Clear Resume
+                    Clear
                   </button>
                 </div>
               )}
@@ -197,7 +197,7 @@ export default function ResumeProfile({
                   htmlFor="resume-file-picker"
                   aria-disabled={isParsing}
                 >
-                  Upload / Replace Resume
+                  Choose file
                 </label>
                 <input
                   ref={fileInput}
