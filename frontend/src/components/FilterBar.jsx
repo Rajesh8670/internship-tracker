@@ -12,6 +12,7 @@ export default function FilterBar({
   onLocationFilterChange,
   locationOptions,
   remoteCount,
+  indiaCount,
   qualityFilter,
   onQualityFilterChange,
   trustFilter,
@@ -61,12 +62,15 @@ export default function FilterBar({
             onChange={(event) => onLocationFilterChange(event.target.value)}
           >
             <option value="">All locations</option>
+            <option value="India">India ({indiaCount})</option>
             <option value="Remote">Remote ({remoteCount})</option>
-            {locationOptions.map((location) => (
-              <option key={location} value={location}>
-                {location}
-              </option>
-            ))}
+            {locationOptions
+              .filter((location) => !["india", "remote"].includes(location.toLowerCase()))
+              .map((location) => (
+                <option key={location} value={location}>
+                  {location}
+                </option>
+              ))}
           </select>
           <ChevronDown size={14} />
         </label>

@@ -13,7 +13,7 @@ The dashboard loads the live `internships.json` feed first. If it is unavailable
 
 ## Resume matching
 
-Open **Resume profile** to upload or replace a PDF, DOCX, TXT, or Markdown resume. Text is extracted in the browser and is never uploaded; only the latest filename, detected skills, and timestamp are saved in `localStorage`. Review the detected skills, add or remove keywords, then sort and filter internships by their local match scores.
+Open **Resume profile** to upload or replace a PDF, DOCX, TXT, or Markdown resume. Text is extracted in the browser and is never uploaded; only the latest filename, detected skills, and timestamp are saved in `localStorage`. Review the detected skills, add or remove keywords, then sort and filter internships by their local match scores. By default, listings are limited to India and sorted by resume match, highest first; use the location selector to choose another location or view remote roles.
 
 ## Trust screening
 

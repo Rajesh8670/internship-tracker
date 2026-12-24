@@ -21,6 +21,7 @@ export default function OpportunityBoard({
   setLocationFilter,
   locationOptions,
   remoteCount,
+  indiaCount,
   qualityFilter,
   setQualityFilter,
   trustFilter,
@@ -93,6 +94,7 @@ export default function OpportunityBoard({
         onLocationFilterChange={setLocationFilter}
         locationOptions={locationOptions}
         remoteCount={remoteCount}
+        indiaCount={indiaCount}
         qualityFilter={qualityFilter}
         onQualityFilterChange={setQualityFilter}
         trustFilter={trustFilter}

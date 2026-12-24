@@ -6,7 +6,7 @@ import {
   normalizeCompanyName,
   readCachedAiVerdicts,
 } from "../utils/companyVerificationCache.js";
-import { compareNewest, getListingKey } from "../utils/listingUtils.js";
+import { compareNewest, getListingKey, isIndiaLocation } from "../utils/listingUtils.js";
 import { isEligibleForApplyQueue, scoreTrust } from "../utils/trustUtils.js";
 
 export default function useOpportunityDashboard({ listings, savedStates, resumeProfile }) {
@@ -144,8 +144,11 @@ export default function useOpportunityDashboard({ listings, savedStates, resumeP
         ) {
           return false;
         }
+      } else if (locationFilter === "India" && !isIndiaLocation(listing.location)) {
+        return false;
       } else if (
         locationFilter &&
+        locationFilter !== "India" &&
         !(listing.location || "").toLowerCase().includes(locationFilter.toLowerCase())
       ) {
         return false;
@@ -241,8 +244,8 @@ export default function useOpportunityDashboard({ listings, savedStates, resumeP
   }
 
   function resetMatchControls() {
-    setSortBy("newest");
-    setShowStrongMatches(false);
+    setSortBy(FILTER_DEFAULTS.sortBy);
+    setShowStrongMatches(FILTER_DEFAULTS.showStrongMatches);
   }
 
   function clearFilters() {
@@ -258,6 +261,7 @@ export default function useOpportunityDashboard({ listings, savedStates, resumeP
     (listing) =>
       /remote/i.test(listing.work_mode || "") || /remote/i.test(listing.location || ""),
   ).length;
+  const indiaCount = listings.filter((listing) => isIndiaLocation(listing.location)).length;
 
   return {
     activeStatus,
@@ -293,6 +297,7 @@ export default function useOpportunityDashboard({ listings, savedStates, resumeP
     visibleListings,
     sortedListings,
     remoteCount,
+    indiaCount,
     resetMatchControls,
     clearFilters,
   };

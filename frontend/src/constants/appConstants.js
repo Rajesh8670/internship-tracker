@@ -13,11 +13,11 @@ export const FILTER_DEFAULTS = {
   activeView: "status",
   search: "",
   sourceFilter: "",
-  locationFilter: "",
+  locationFilter: "India",
   qualityFilter: "",
   trustFilter: "",
   hideCaution: false,
-  sortBy: "newest",
+  sortBy: "best-match",
   showStrongMatches: false,
 };
 

@@ -73,6 +73,79 @@ export function compareNewest(left, right) {
   return leftValid ? rightDate - leftDate : 0;
 }
 
+// Some feeds list Indian cities without including the country.
+const INDIA_LOCATION_TERMS = [
+  "india",
+  "andhra pradesh",
+  "arunachal pradesh",
+  "assam",
+  "bihar",
+  "chhattisgarh",
+  "goa",
+  "gujarat",
+  "haryana",
+  "himachal pradesh",
+  "jharkhand",
+  "karnataka",
+  "kerala",
+  "madhya pradesh",
+  "maharashtra",
+  "manipur",
+  "meghalaya",
+  "mizoram",
+  "nagaland",
+  "odisha",
+  "punjab",
+  "rajasthan",
+  "sikkim",
+  "tamil nadu",
+  "telangana",
+  "tripura",
+  "uttar pradesh",
+  "uttarakhand",
+  "west bengal",
+  "ahmedabad",
+  "bangalore",
+  "bengaluru",
+  "bhopal",
+  "bijapur",
+  "chandigarh",
+  "chennai",
+  "dehradun",
+  "delhi",
+  "gandhinagar",
+  "gurgaon",
+  "gurugram",
+  "hyderabad",
+  "indore",
+  "jodhpur",
+  "kharar",
+  "kochi",
+  "kolkata",
+  "kota",
+  "kozhikode",
+  "lucknow",
+  "mangaluru",
+  "mohali",
+  "mumbai",
+  "nagpur",
+  "noida",
+  "patna",
+  "pune",
+  "sahibzada ajit singh nagar",
+  "thiruvananthapuram",
+  "tiruchirappalli",
+  "vadodara",
+];
+const INDIA_LOCATION_PATTERN = new RegExp(
+  `\\b(?:${INDIA_LOCATION_TERMS.join("|")})\\b`,
+  "i",
+);
+
+export function isIndiaLocation(location) {
+  return INDIA_LOCATION_PATTERN.test(String(location || ""));
+}
+
 export function getQueueQualificationReason(matchDetails, trustResult, aiVerdict) {
   const reasons = [];
   if (aiVerdict === "Genuine") reasons.push("AI Verified: Genuine");

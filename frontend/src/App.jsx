@@ -66,6 +66,7 @@ function App() {
           setLocationFilter={dashboard.setLocationFilter}
           locationOptions={dashboard.locationOptions}
           remoteCount={dashboard.remoteCount}
+          indiaCount={dashboard.indiaCount}
           qualityFilter={dashboard.qualityFilter}
           setQualityFilter={dashboard.setQualityFilter}
           trustFilter={dashboard.trustFilter}
